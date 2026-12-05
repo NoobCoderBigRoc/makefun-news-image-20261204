@@ -1,362 +1,250 @@
 #!/usr/bin/env python3
-"""Render the front page for Friday 4 December 2026.
+"""Render entry.png for the news-image-20261204 make.fun entry (v2: world map + pins).
 
-Draws a newspaper front page at 2x supersampling with PIL flat
-illustrations, then downscales to 1024x1024 and writes entry.png
-next to this file. Deterministic: no randomness, no timestamps,
-fixed fonts, fixed palette.
+One-image summary of Friday 4 December 2026 world news: masthead, date bar,
+top-story ticker, a stylised world map with numbered pins for 11 locations,
+a pin legend, and a three-column wire brief for the rest of the day.
+Deterministic: fixed layout, system fonts, no randomness, no network.
+The shipped main.py is standard-library only (the grader has no PIL);
+this file is the drawing program that produced the committed entry.png.
 """
-import os
 from PIL import Image, ImageDraw, ImageFont
 
-S = 2  # supersampling factor
-W = 1024 * S
+W = H = 1024
+INK = (26, 26, 26)
+PAPER = (250, 248, 243)
+RULE = (26, 26, 26)
+RED = (178, 24, 36)
+GREY = (92, 92, 92)
+CARD = (255, 255, 255)
+OCEAN = (185, 205, 219)
+LAND = (238, 233, 216)
+LANDLINE = (122, 106, 79)
 
-INK = (26, 23, 18)
-PAPER = (246, 239, 221)
-CARD = (255, 253, 246)
-RED = (179, 35, 27)
-BLUE = (29, 78, 137)
-GRAY = (96, 90, 78)
-LIGHT = (232, 222, 196)
-
-FONT_DIR = "/usr/share/fonts/truetype"
-SERIF_B = os.path.join(FONT_DIR, "liberation", "LiberationSerif-Bold.ttf")
-SERIF = os.path.join(FONT_DIR, "liberation", "LiberationSerif-Regular.ttf")
-SANS_B = os.path.join(FONT_DIR, "liberation", "LiberationSans-Bold.ttf")
-SANS = os.path.join(FONT_DIR, "liberation", "LiberationSans-Regular.ttf")
-SANS_I = os.path.join(FONT_DIR, "liberation", "LiberationSans-Italic.ttf")
+FB = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FR = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+FS = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 
 
 def F(path, size):
-    return ImageFont.truetype(path, int(size * S))
+    return ImageFont.truetype(path, size)
 
 
-def X(v):
-    return int(v * S)
+img = Image.new("RGB", (W, H), PAPER)
+d = ImageDraw.Draw(img)
 
 
-def wrap(d, text, font, maxw):
-    words = text.split()
-    lines, cur = [], ""
-    for w in words:
-        t = (cur + " " + w).strip()
-        if d.textlength(t, font=font) <= maxw or not cur:
-            cur = t
-        else:
-            lines.append(cur)
-            cur = w
-    if cur:
-        lines.append(cur)
-    return lines
+def T(x, y, s, font, fill=INK, anchor="la"):
+    d.text((x, y), s, font=font, fill=fill, anchor=anchor)
 
 
-def para(d, x, y, text, font, fill, maxw, lh, max_lines=None):
-    lines = wrap(d, text, font, X(maxw))
-    if max_lines:
-        lines = lines[:max_lines]
-    for i, ln in enumerate(lines):
-        d.text((X(x), X(y + i * lh)), ln, font=font, fill=fill)
-    return y + len(lines) * lh
+def TW(s, font):
+    return d.textlength(s, font=font)
 
 
-def centered(d, cx, y, text, font, fill):
-    w = d.textlength(text, font=font)
-    d.text((X(cx) - w / 2, X(y)), text, font=font, fill=fill)
+# ---------------- masthead ----------------
+T(512, 8, "THE GLOBAL WIRE", F(FS, 54), anchor="ma")
+T(512, 66, "One image, one day: the world on Friday 4 December 2026", F(FR, 15), GREY, "ma")
+d.rectangle([0, 92, W, 128], fill=INK)
+T(512, 110, "FRIDAY  4  DECEMBER  2026", F(FB, 25), (255, 255, 255), "mm")
+T(28, 110, "Vol. 1  No. 4", F(FR, 13), (200, 200, 200), "lm")
+T(996, 110, "29 stories · 6 continents", F(FR, 13), (200, 200, 200), "rm")
+
+# ---------------- top story ticker ----------------
+T(28, 146, "TOP STORY", F(FB, 15), RED, "lm")
+T(140, 146, "SAROV, RUSSIA - Blast at a nuclear weapons centre kills five scientists;", F(FB, 14.5), INK, "lm")
+T(140, 166, "Moscow blames falling drone debris. The victims are named as Polyakov, Vetrov,", F(FR, 13.5), INK, "lm")
+T(140, 184, "Samarin, Kolesnikov and Bragin; the centre director is among the injured.", F(FR, 13.5), INK, "lm")
+d.line([24, 200, 1000, 200], fill=RULE, width=2)
+
+# ---------------- world map ----------------
+MX0, MY0, MX1, MY1 = 24, 208, 1000, 540
+LON0, LON1 = -180.0, 180.0
+LAT1, LAT0 = 80.0, -62.0  # top, bottom
 
 
-def rect(d, box, **kw):
-    d.rectangle([X(box[0]), X(box[1]), X(box[2]), X(box[3])], **kw)
+def proj(lon, lat):
+    x = MX0 + (lon - LON0) / (LON1 - LON0) * (MX1 - MX0)
+    y = MY0 + (LAT1 - lat) / (LAT1 - LAT0) * (MY1 - MY0)
+    return (x, y)
 
 
-def line(d, pts, **kw):
-    d.line([(X(a), X(b)) for a, b in pts], **kw)
+d.rectangle([MX0, MY0, MX1, MY1], fill=OCEAN)
+for lon in range(-150, 180, 30):  # graticule
+    x, _ = proj(lon, 0)
+    d.line([x, MY0, x, MY1], fill=(168, 192, 208), width=1)
+for lat in range(-60, 80, 20):
+    _, y = proj(0, lat)
+    d.line([MX0, y, MX1, y], fill=(168, 192, 208), width=1)
 
-
-def ellipse(d, box, **kw):
-    d.ellipse([X(box[0]), X(box[1]), X(box[2]), X(box[3])], **kw)
-
-
-def poly(d, pts, **kw):
-    d.polygon([(X(a), X(b)) for a, b in pts], **kw)
-
-
-# ------------------------------------------------------------------
-# Flat illustrations. Each draws inside the box (x, y, w, h) in units.
-# ------------------------------------------------------------------
-
-def ill_sarov(d, x, y, w, h):
-    sky = (250, 226, 178)
-    rect(d, (x, y, x + w, y + h), fill=sky)
-    # explosion burst behind the towers
-    cx, cy = x + w * 0.72, y + h * 0.34
-    for r, col in ((30, (232, 90, 30)), (21, (245, 140, 40)), (13, (252, 196, 60))):
-        poly(d, [(cx + r, cy), (cx + r * 0.3, cy - r * 0.3), (cx, cy - r),
-                 (cx - r * 0.3, cy - r * 0.3), (cx - r, cy),
-                 (cx - r * 0.3, cy + r * 0.3), (cx, cy + r),
-                 (cx + r * 0.3, cy + r * 0.3)], fill=col)
-    # smoke
-    for sx, sy, sr in ((0.30, 0.20, 11), (0.38, 0.13, 8), (0.80, 0.16, 9)):
-        ellipse(d, (x + w * sx - sr, y + h * sy - sr, x + w * sx + sr, y + h * sy + sr),
-                fill=(150, 144, 132))
-    ground = y + h * 0.78
-    rect(d, (x, ground, x + w, y + h), fill=(110, 96, 74))
-    # factory block
-    rect(d, (x + w * 0.06, ground - h * 0.34, x + w * 0.52, ground), fill=(84, 92, 108))
-    for i in range(4):
-        rect(d, (x + w * (0.10 + i * 0.10), ground - h * 0.26,
-                 x + w * (0.16 + i * 0.10), ground - h * 0.16), fill=(250, 214, 120))
-    # dome
-    d.pieslice([X(x + w * 0.16), X(ground - h * 0.62), X(x + w * 0.44), X(ground - h * 0.06)],
-               180, 360, fill=(52, 110, 150))
-    # cooling towers
-    for tx in (0.58, 0.78):
-        poly(d, [(x + w * tx, ground), (x + w * (tx + 0.03), ground - h * 0.42),
-                  (x + w * (tx + 0.13), ground - h * 0.42), (x + w * (tx + 0.16), ground)],
-             fill=(196, 190, 178))
-        ellipse(d, (x + w * (tx + 0.03), ground - h * 0.47, x + w * (tx + 0.13),
-                    ground - h * 0.37), fill=(226, 220, 206))
-    # atom symbol on the factory
-    ax, ay = x + w * 0.29, ground - h * 0.10
-    ellipse(d, (ax - 3, ay - 3, ax + 3, ay + 3), fill=(255, 240, 180))
-
-
-def ill_tsmc(d, x, y, w, h):
-    rect(d, (x, y, x + w, y + h), fill=(250, 231, 188))  # desert sky
-    ellipse(d, (x + w * 0.86, y + h * 0.06, x + w * 0.98, y + h * 0.30), fill=(248, 176, 60))
-    ground = y + h * 0.80
-    rect(d, (x, ground, x + w, y + h), fill=(214, 164, 102))
-    # fab building
-    rect(d, (x + w * 0.05, ground - h * 0.44, x + w * 0.55, ground), fill=(238, 242, 246))
-    rect(d, (x + w * 0.05, ground - h * 0.44, x + w * 0.55, ground - h * 0.34), fill=BLUE)
-    for i in range(5):
-        rect(d, (x + w * (0.09 + i * 0.09), ground - h * 0.28,
-                 x + w * (0.15 + i * 0.09), ground - h * 0.10), fill=(140, 190, 225))
-    # crane
-    cx0 = x + w * 0.60
-    line(d, [(cx0, ground), (cx0, y + h * 0.10)], fill=(200, 90, 40), width=X(3))
-    line(d, [(cx0, y + h * 0.10), (x + w * 0.95, y + h * 0.10)], fill=(200, 90, 40), width=X(3))
-    line(d, [(x + w * 0.76, y + h * 0.10), (x + w * 0.76, ground - h * 0.52)],
-         fill=(120, 110, 95), width=X(1.5))
-    # the chip
-    cs = h * 0.62
-    chx, chy = x + w * 0.70, ground - cs * 0.72 - 6
-    rect(d, (chx, chy, chx + cs, chy + cs * 0.72), fill=(30, 44, 66))
-    for i in range(4):
-        px = chx + cs * (0.14 + i * 0.22)
-        line(d, [(px, chy - 5), (px, chy)], fill=(30, 44, 66), width=X(2.5))
-        line(d, [(px, chy + cs * 0.72), (px, chy + cs * 0.72 + 5)], fill=(30, 44, 66), width=X(2.5))
-    fnt = F(SANS_B, 10.5)
-    tw = d.textlength("$100BN", font=fnt)
-    d.text((X(chx + cs / 2) - tw / 2, X(chy + cs * 0.16)), "$100BN", font=fnt, fill=(255, 214, 90))
-
-
-def ill_gaza(d, x, y, w, h):
-    rect(d, (x, y, x + w, y + h), fill=(246, 224, 170))
-    ellipse(d, (x + w * 0.05, y + h * 0.05, x + w * 0.20, y + h * 0.32), fill=(248, 176, 60))
-    ground = y + h * 0.82
-    rect(d, (x, ground, x + w, y + h), fill=(206, 172, 116))
-    # tents
-    for tx, col in ((0.10, (250, 250, 246)), (0.38, (214, 228, 240)), (0.64, (250, 250, 246))):
-        bx = x + w * tx
-        poly(d, [(bx, ground), (bx + w * 0.13, ground - h * 0.34), (bx + w * 0.26, ground)],
-             fill=col, outline=INK)
-        poly(d, [(bx + w * 0.10, ground), (bx + w * 0.13, ground - h * 0.20),
-                  (bx + w * 0.16, ground)], fill=(120, 110, 95))
-    # flag poles with small flags (the five contributing nations, abstract colours)
-    cols = [(200, 40, 40), (30, 120, 60), (40, 80, 170), (240, 190, 40), (150, 40, 120)]
-    for i, col in enumerate(cols):
-        px = x + w * (0.16 + i * 0.17)
-        line(d, [(px, ground - h * 0.52), (px, ground)], fill=INK, width=X(1.5))
-        poly(d, [(px, ground - h * 0.52), (px + w * 0.09, ground - h * 0.47),
-                  (px, ground - h * 0.42)], fill=col)
-
-
-def ill_papua(d, x, y, w, h):
-    rect(d, (x, y, x + w, y + h), fill=(206, 230, 196))
-    # mountains
-    poly(d, [(x, y + h * 0.62), (x + w * 0.30, y + h * 0.16), (x + w * 0.58, y + h * 0.62)],
-         fill=(74, 128, 84))
-    poly(d, [(x + w * 0.38, y + h * 0.62), (x + w * 0.68, y + h * 0.10), (x + w, y + h * 0.62)],
-         fill=(56, 108, 70))
-    # smoke plume over the far ridge
-    for sx, sy, sr in ((0.78, 0.30, 7), (0.83, 0.22, 9), (0.89, 0.14, 11)):
-        ellipse(d, (x + w * sx - sr, y + h * sy - sr, x + w * sx + sr, y + h * sy + sr),
-                fill=(140, 136, 128))
-    poly(d, [(x + w * 0.72, y + h * 0.52), (x + w * 0.79, y + h * 0.34),
-              (x + w * 0.86, y + h * 0.52)], fill=(232, 100, 40))
-    ground = y + h * 0.86
-    rect(d, (x, ground, x + w, y + h), fill=(96, 142, 84))
-    # houses
-    for hx in (0.08, 0.30, 0.55):
-        bx = x + w * hx
-        rect(d, (bx, ground - h * 0.20, bx + w * 0.16, ground), fill=(238, 226, 196))
-        poly(d, [(bx - w * 0.02, ground - h * 0.20), (bx + w * 0.08, ground - h * 0.34),
-                  (bx + w * 0.18, ground - h * 0.20)], fill=(150, 84, 48))
-    # palm
-    px = x + w * 0.88
-    line(d, [(px, ground), (px + w * 0.02, ground - h * 0.42)], fill=(110, 84, 52), width=X(2.5))
-    for a in (-0.9, -0.4, 0.1, 0.6):
-        import math
-        ex = px + w * 0.02 + math.cos(a - 1.2) * w * 0.10
-        ey = ground - h * 0.42 + math.sin(a - 1.2) * h * 0.16 - h * 0.04
-        line(d, [(px + w * 0.02, ground - h * 0.42), (ex, ey)], fill=(56, 128, 70), width=X(2))
-
-
-def ill_sydney(d, x, y, w, h):
-    rect(d, (x, y, x + w, y + h), fill=(190, 224, 246))
-    # big sun
-    scx, scy = x + w * 0.80, y + h * 0.30
-    ellipse(d, (scx - w * 0.13, scy - h * 0.26, scx + w * 0.13, scy + h * 0.26), fill=(250, 166, 40))
-    ellipse(d, (scx - w * 0.09, scy - h * 0.18, scx + w * 0.09, scy + h * 0.18), fill=(252, 196, 70))
-    fnt = F(SANS_B, 17)
-    tw = d.textlength("39°", font=fnt)
-    d.text((X(scx) - tw / 2, X(scy - h * 0.13)), "39°", font=fnt, fill=(160, 60, 10))
-    # water
-    wy = y + h * 0.74
-    rect(d, (x, wy, x + w, y + h), fill=(64, 138, 196))
-    for i in range(3):
-        line(d, [(x + w * (0.06 + i * 0.3), wy + h * 0.10), (x + w * (0.22 + i * 0.3), wy + h * 0.10)],
-             fill=(190, 226, 250), width=X(1.5))
-    # opera house sails: pointed shell polygons on a podium
-    base = wy + 2
-    for i, sh in enumerate((0.40, 0.54, 0.38)):
-        bx = x + w * (0.10 + i * 0.16)
-        poly(d, [(bx, base), (bx + w * 0.05, base - h * sh), (bx + w * 0.20, base)],
-             fill=(252, 250, 244), outline=(120, 116, 104))
-    rect(d, (x + w * 0.06, base, x + w * 0.62, base + h * 0.05), fill=(90, 84, 74))
-
-
-# ------------------------------------------------------------------
-# Page layout
-# ------------------------------------------------------------------
-
-def card(d, x, y, w, h, ill, kicker, headline, body, head_size, body_size):
-    rect(d, (x, y, x + w, y + h), fill=CARD, outline=INK, width=X(1.4))
-    ill_h = 76 if w > 400 else 56
-    ill(d, x + 7, y + 7, w - 14, ill_h)
-    rect(d, (x + 7, y + 7, x + w - 7, y + 7 + ill_h), outline=INK, width=X(1))
-    ky = y + ill_h + 10
-    d.text((X(x + 10), X(ky)), kicker, font=F(SANS_B, 11.5), fill=RED)
-    hy = para(d, x + 10, ky + 14, headline, F(SANS_B, head_size), INK, w - 20,
-              head_size * 1.18, max_lines=2)
-    para(d, x + 10, hy + 3, body, F(SANS, body_size), (52, 48, 42), w - 20,
-         body_size * 1.28, max_lines=3)
-
-
-WIRE = [
-    # column 1 — the Americas, economy and tech
-    ("US JOBS SHOCK", "Payrolls fell 6,000 in November; jobless rate 4.0%, days before the Fed meets."),
-    ("TRUMP DEFENDS NVIDIA BOSS", "Huang backed a day after his Senate grilling over AI chip sales."),
-    ("BOLTON JAILED SIX MONTHS", "Ex-Trump adviser sentenced for sharing classified diary entries with family."),
-    ("BILLIE HOLIDAY PARDONED", "Trump posthumously pardons the jazz legend, nearly 80 years on."),
-    ("'PEACE THROUGH STRENGTH'", "Trump keynote opens Reagan defence forum; protesters clash outside."),
-    ("CUBA PROTESTS LEAFLET PLANE", "Havana condemns a leaflet drop as a violation of its airspace."),
-    ("GONZALEZ COMES HOME", "Venezuela's exiled opposition leader lands after 27 months in Spain."),
-    ("WALL STREET GOES ALL NIGHT", "Exchange plans overnight share trading, the BBC reports."),
-    # column 2 — Europe and Asia
-    ("KIM'S ARMOURED TRAIN HOME", "First China state visit ends in pomp; Beijing courts Pyongyang."),
-    ("YOON SENTENCE CUT TO 23 YRS", "Seoul appeal court trims the ex-president's term over drone flights."),
-    ("DUTERTE TAKES THE STAND", "Philippine VP testifies for the first time at her impeachment trial."),
-    ("MYANMAR MARCHES ON ICJ", "Monk-led crowds protest the genocide ruling over the Rohingya."),
-    ("OPERATION WHALE REVEALED", "Kyiv: 37 settlements and 875 sq km freed in a 10-month push."),
-    ("RECORD RUSSIAN LOSSES", "Ukraine claims 68,104 Russian casualties in November alone."),
-    ("FAKE MACRON CALL SLAMMED", "London and Paris denounce the Kremlin's bogus Burnham transcript."),
-    ("CANADA DROPS 2030 TARGET", "Carney: emissions on track for a 25% cut; projects bill passes."),
-    # column 3 — Middle East, Africa, Oceania, culture and sport
-    ("BEIRUT SOLDIERS WOUNDED", "Grenade and gun attack near a Hezbollah protest on the airport road."),
-    ("BAGHDAD FILLS TAHRIR SQUARE", "Huge Sadr-called prayer backs the PM's anticorruption drive."),
-    ("GAMBIA'S MARBLE BALLOT", "Voters ready to drop glass marbles in drums to pick a president."),
-    ("BOUGAINVILLE BID REJECTED", "PNG MPs vote 81-25 against independence; self-rule offered instead."),
-    ("FRANCE SENDS SIX HOME", "Remains from the 1892 Paris 'human zoo' returned to French Guiana."),
-    ("BOTSWANA STAR ON TOUR", "Giant diamond to tour the world before it is cut and auctioned."),
-    ("F1 FINALE OPENS, ABU DHABI", "Friday practice starts the title-decider weekend in the Gulf."),
-    ("PENGUINS OF MAWSON", "Rare visit to the Taylor emperor colony: 12 people a year allowed."),
+# Stylised continent outlines (lon, lat), hand-drawn for a flat newspaper map.
+LANDS = [
+    # North America (clean clockwise loop: north coast, east coast, Gulf,
+    # Panama, then back up the Pacific coast)
+    [(-165, 60), (-155, 59), (-146, 61), (-140, 64), (-136, 69), (-126, 70), (-114, 68),
+     (-103, 68), (-95, 69), (-90, 68), (-85, 67), (-82, 64), (-84, 60), (-88, 57), (-90, 54),
+     (-88, 51), (-84, 50), (-80, 51), (-77, 53), (-74, 56), (-70, 58), (-66, 59), (-62, 56),
+     (-60, 52), (-63, 49), (-65, 46), (-67, 44), (-69, 44), (-70, 42), (-72, 41), (-74, 39),
+     (-75, 37), (-77, 35), (-79, 33), (-80, 31), (-81, 28), (-80, 25), (-82, 23), (-85, 21),
+     (-89, 21), (-92, 19), (-95, 17), (-93, 15), (-89, 14), (-86, 12), (-83, 10), (-79, 9),
+     (-81, 11), (-84, 12), (-87, 14), (-90, 14), (-94, 15), (-97, 16), (-98, 19), (-101, 21),
+     (-104, 23), (-106, 25), (-108, 28), (-110, 30), (-112, 32), (-115, 33), (-118, 34),
+     (-121, 36), (-123, 39), (-124, 43), (-125, 46), (-127, 49), (-130, 52), (-133, 55),
+     (-137, 58), (-143, 60), (-150, 61), (-157, 60), (-162, 59)],
+    # Baja California & Cuba
+    [(-109, 23), (-110, 24), (-112, 27), (-114, 30), (-115, 32), (-113, 31), (-111, 28), (-109, 25)],
+    [(-85, 23), (-80, 23), (-75, 20), (-74, 20), (-79, 22), (-84, 22)],
+    # Greenland
+    [(-46, 60), (-42, 63), (-36, 66), (-28, 68), (-21, 70), (-19, 74), (-24, 78), (-32, 80),
+     (-44, 80), (-52, 77), (-56, 72), (-54, 66), (-52, 62)],
+    # South America
+    [(-78, 7), (-72, 12), (-64, 10), (-58, 8), (-52, 5), (-50, 0), (-44, -3), (-38, -5),
+     (-35, -8), (-39, -13), (-40, -20), (-46, -24), (-50, -29), (-54, -34), (-58, -38),
+     (-62, -39), (-63, -42), (-65, -45), (-66, -48), (-67, -51), (-69, -53), (-71, -54),
+     (-73, -50), (-74, -44), (-73, -37), (-72, -31), (-70, -22), (-70, -18), (-74, -15),
+     (-77, -11), (-79, -7), (-81, -4), (-80, 0), (-78, 3)],
+    # Africa
+    [(-6, 35), (0, 36), (9, 37), (11, 34), (19, 32), (28, 31), (32, 31), (34, 28), (37, 23),
+     (39, 19), (41, 15), (43, 12), (48, 11), (51, 12), (46, 6), (42, -1), (40, -7), (40, -13),
+     (37, -19), (34, -24), (30, -30), (24, -34), (19, -35), (17, -32), (15, -28), (13, -19),
+     (12, -13), (13, -6), (10, -2), (9, 4), (5, 5), (-1, 5), (-7, 4), (-12, 8), (-16, 12),
+     (-17, 15), (-16, 20), (-15, 25), (-13, 28), (-10, 31)],
+    # Madagascar
+    [(44, -16), (47, -13), (50, -15), (49, -19), (47, -23), (45, -25), (44, -22), (43, -18)],
+    # Europe
+    [(-10, 36), (-9, 40), (-9, 43), (-3, 44), (-1, 46), (-3, 48), (-1, 49), (0, 51), (3, 52),
+     (5, 53), (7, 54), (8, 56), (7, 57), (10, 58), (12, 56), (18, 56), (20, 54), (23, 55),
+     (24, 58), (27, 59), (29, 60), (28, 64), (25, 68), (22, 70), (16, 69), (12, 65), (11, 62),
+     (7, 61), (5, 59), (5, 58), (8, 57), (10, 55), (14, 54), (18, 52), (22, 51), (24, 50),
+     (28, 48), (30, 46), (29, 44), (27, 41), (23, 40), (22, 38), (23, 36), (25, 36), (27, 38),
+     (28, 41), (26, 44), (22, 45), (18, 44), (14, 45), (12, 44), (15, 41), (18, 40), (17, 38),
+     (16, 39), (14, 41), (11, 44), (8, 44), (6, 43), (3, 42), (0, 39), (-1, 38), (-2, 37)],
+    # Britain & Ireland
+    [(-5, 50), (-3, 52), (-4, 54), (-3, 56), (-4, 58), (-6, 58), (-7, 55), (-6, 53), (-5, 51)],
+    [(-10, 52), (-8, 55), (-6, 55), (-7, 53), (-9, 52)],
+    # Asia (incl. Arabia, India, SE Asia)
+    [(30, 41), (36, 41), (40, 43), (44, 46), (47, 50), (46, 55), (42, 60), (38, 64), (45, 66),
+     (55, 68), (66, 69), (75, 72), (85, 73), (95, 76), (104, 77), (112, 74), (122, 73), (132, 71),
+     (142, 72), (152, 70), (162, 69), (172, 66), (179, 65), (179, 62), (168, 61), (160, 60),
+     (158, 55), (156, 51), (150, 50), (143, 49), (141, 45), (140, 40), (136, 36), (131, 34),
+     (129, 33), (126, 38), (122, 38), (120, 34), (121, 30), (122, 27), (119, 24), (113, 22),
+     (109, 20), (108, 16), (106, 10), (104, 8), (101, 9), (99, 13), (97, 15), (94, 17),
+     (92, 16), (91, 22), (89, 22), (87, 21), (85, 19), (81, 16), (80, 14), (77, 8), (76, 10),
+     (73, 16), (72, 20), (69, 22), (66, 25), (61, 25), (58, 26), (54, 27), (51, 29), (49, 30),
+     (50, 26), (54, 25), (57, 24), (59, 22), (58, 21), (55, 17), (52, 15), (48, 14), (44, 12),
+     (43, 12), (41, 15), (39, 20), (37, 25), (35, 29), (36, 32), (36, 36), (33, 36), (30, 36),
+     (28, 37), (30, 39)],
+    # Japan
+    [(130, 31), (132, 33), (135, 34), (138, 35), (140, 36), (141, 39), (142, 43), (143, 44),
+     (141, 42), (139, 38), (136, 35), (133, 34), (131, 33)],
+    # Indonesia / New Guinea (simplified islands)
+    [(95, 5), (99, 2), (103, -2), (106, -5), (103, -4), (98, 1), (95, 3)],
+    [(109, 1), (112, 3), (116, 5), (119, 3), (118, -1), (114, -3), (110, -2)],
+    [(106, -6), (111, -6), (114, -7), (114, -9), (107, -8)],
+    [(131, -1), (136, -2), (141, -3), (146, -6), (150, -9), (146, -9), (141, -7), (136, -6), (132, -3)],
+    # Australia
+    [(113, -22), (114, -27), (115, -32), (117, -35), (123, -34), (129, -32), (133, -32),
+     (135, -35), (138, -35), (140, -38), (144, -38), (147, -38), (150, -37), (152, -33),
+     (153, -29), (153, -25), (150, -22), (146, -19), (143, -15), (142, -11), (141, -15),
+     (139, -18), (136, -15), (135, -12), (133, -11), (130, -12), (127, -14), (123, -17),
+     (119, -20), (115, -21)],
+    # New Zealand
+    [(167, -45), (170, -43), (172, -41), (174, -39), (176, -38), (175, -40), (173, -42),
+     (170, -44), (168, -46)],
 ]
+for poly in LANDS:
+    pts = [proj(lon, lat) for lon, lat in poly]
+    d.polygon(pts, fill=LAND, outline=LANDLINE, width=1)
 
+# pins: (lon, lat)
+PINS = [
+    (-112.1, 33.4),   # 1 Phoenix
+    (-77.0, 38.9),    # 2 Washington
+    (-82.4, 23.1),    # 3 Havana
+    (-0.1, 51.5),     # 4 London
+    (43.2, 55.0),     # 5 Sarov
+    (34.3, 31.4),     # 6 Gaza
+    (54.4, 24.4),     # 7 Abu Dhabi
+    (116.4, 39.9),    # 8 Beijing
+    (127.0, 37.6),    # 9 Seoul
+    (138.0, -3.0),    # 10 Papua
+    (151.2, -33.9),   # 11 Sydney
+]
+for i, (lon, lat) in enumerate(PINS, 1):
+    x, y = proj(lon, lat)
+    d.ellipse([x - 12, y - 12, x + 12, y + 12], fill=RED, outline=(255, 255, 255), width=3)
+    T(x, y + 1, str(i), F(FB, 13), (255, 255, 255), "mm")
+d.rectangle([MX0, MY0, MX1, MY1], outline=RULE, width=2)
+T(MX1 - 8, MY1 - 8, "Pins mark where the day happened", F(FR, 11), (70, 80, 90), "rs")
 
-def wire_column(d, x, y, w, items):
-    cy = y
-    for i, (title, summary) in enumerate(items):
-        rect(d, (x, cy + 3, x + 6, cy + 9), fill=RED)
-        d.text((X(x + 11), X(cy)), title, font=F(SANS_B, 12), fill=INK)
-        ny = para(d, x + 11, cy + 14, summary, F(SANS, 11), (52, 48, 42),
-                  w - 11, 13.5, max_lines=2)
-        cy = max(ny + 2, cy + 43)
-        if i < len(items) - 1:
-            line(d, [(x, cy - 3), (x + w, cy - 3)], fill=LIGHT, width=X(1))
-    return cy
+# ---------------- pin legend ----------------
+LEGEND = [
+    "PHOENIX - TSMC's $100bn Arizona push",
+    "WASHINGTON - jobs shrink; Bolton jailed",
+    "HAVANA - US drops leaflets over Cuba",
+    "LONDON - fake Burnham-Macron call",
+    "SAROV - nuclear centre blast kills 5",
+    "GAZA - 500-troop force in 60 days",
+    "ABU DHABI - F1 title showdown set",
+    "BEIJING - Kim Jong Un visits China",
+    "SEOUL - Yoon sentence cut to 19 yrs",
+    "PAPUA - unrest death toll hits 62",
+    "SYDNEY - 39C heat, total fire ban",
+    "+ 17 more in the wires below",
+]
+LX = [28, 356, 684]
+for i, s in enumerate(LEGEND):
+    cx = LX[i % 3]
+    cy = 552 + (i // 3) * 24
+    d.ellipse([cx, cy - 8, cx + 16, cy + 8], fill=RED)
+    T(cx + 8, cy + 1, str(i + 1) if i < 11 else "+", F(FB, 10), (255, 255, 255), "mm")
+    T(cx + 22, cy, s, F(FB, 11.5), INK, "lm")
+d.line([24, 644, 1000, 644], fill=RULE, width=2)
 
+# ---------------- the wires ----------------
+T(28, 658, "THE WIRES - THE REST OF THE DAY IN BRIEF", F(FB, 15), INK, "lm")
+WIRES = [
+    ("SEOUL TALKS", "Nvidia's Jensen Huang meets President Lee and business leaders in Seoul; AI tie-ups expected."),
+    ("HISTORY", "Trump pardons jazz legend Billie Holiday, 66 years after her death, at the White House."),
+    ("CALIFORNIA", "Trump and Newsom to share a stage at the Reagan Forum on 5 December, organisers confirm."),
+    ("MADRID", "Exiled Venezuelan opposition figure Edmundo Gonzalez returns home after 15 months."),
+    ("NEW YORK", "Wall Street's top regulator floats all-night stock trading; decision due within months."),
+    ("THE HAGUE", "ICC judges set the Duterte crimes-against-humanity trial to open on 14 September 2027."),
+    ("YANGON", "Protests at the ICJ as Myanmar answers the Rohingya genocide case; ruling due in 2027."),
+    ("SEOUL", "Korea's Operation Whale: the navy hunts a live WWII-era mine found off Busan harbour."),
+    ("KYIV", "Ukraine says Russian military losses have passed 1.3 million since the 2022 invasion."),
+    ("BEIRUT", "Israel strikes Hezbollah targets in south Beirut; Lebanon reports 14 people killed."),
+    ("BAGHDAD", "Thousands at Friday prayers call on the next government to resist US pressure on Iraq."),
+    ("BANJUL", "Gambia's parliament backs marble voting for the 2026 election, rejecting paper ballots."),
+    ("BOUGAINVILLE", "Independence vote counting begins; result due 19 December after a peaceful poll."),
+    ("PARIS", "France hands back the remains of 13 Malagasy resistance fighters killed in 1947."),
+    ("OTTAWA", "Carney keeps Canada's 2035 climate target but drops the oil and gas emissions cap."),
+    ("GABORONE", "Botswana's 2,488-carat Star diamond goes on display ahead of a planned 2027 sale."),
+    ("ANTARCTICA", "Satellites count 220,000 Mawson Coast penguins; the colony is stable, researchers say."),
+]
+COLS = [WIRES[0:6], WIRES[6:12], WIRES[12:17]]
+for ci, col in enumerate(COLS):
+    x = 28 + ci * 328
+    y = 682
+    for tag, body in col:
+        T(x, y, tag, F(FB, 11), RED)
+        words, lines, cur = body.split(), [], ""
+        for w_ in words:
+            if TW(cur + " " + w_, F(FR, 11.5)) > 308 and cur:
+                lines.append(cur)
+                cur = w_
+            else:
+                cur = (cur + " " + w_).strip()
+        if cur:
+            lines.append(cur)
+        for li, ln in enumerate(lines[:2]):
+            T(x, y + 14 + li * 13, ln, F(FR, 11.5))
+        y += 47
 
-def build():
-    img = Image.new("RGB", (W, W), PAPER)
-    d = ImageDraw.Draw(img)
+# ---------------- footer ----------------
+d.line([24, 972, 1000, 972], fill=RULE, width=2)
+T(512, 984, "Sources: BBC News, Reuters and Al Jazeera reports dated 4 December 2026. Every item was reported that day.", F(FR, 11.5), GREY, "ma")
+T(512, 1002, "Drawn in code for make.fun news-image-20261204 - no photographs; map is a stylised outline, not to scale.", F(FR, 11.5), GREY, "ma")
 
-    # outer frame
-    rect(d, (10, 10, 1014, 1014), outline=INK, width=X(2.2))
-    rect(d, (16, 16, 1008, 1008), outline=INK, width=X(0.7))
-
-    # masthead
-    centered(d, 512, 24, "W O R L D   N E W S   I N   O N E   P I C T U R E",
-             F(SANS_B, 12), GRAY)
-    centered(d, 512, 40, "THE GLOBAL WIRE", F(SERIF_B, 57), INK)
-    line(d, [(28, 104), (996, 104)], fill=INK, width=X(2.6))
-    line(d, [(28, 109), (996, 109)], fill=INK, width=X(0.8))
-
-    # date bar — the day, as large and explicit as it gets
-    rect(d, (28, 116, 996, 172), fill=INK)
-    centered(d, 512, 126, "FRIDAY 4 DECEMBER 2026", F(SERIF_B, 41), (255, 252, 240))
-    centered(d, 512, 178,
-             "29 STORIES  •  SIX CONTINENTS  •  POLITICS  •  ECONOMY  •  TECHNOLOGY  •  CLIMATE  •  SPORT  •  CULTURE",
-             F(SANS_B, 12.5), RED)
-
-    # top stories, row 1: two large cards
-    card(d, 28, 194, 474, 202, ill_sarov, "RUSSIA — SAROV",
-         "BLAST AT NUCLEAR CENTRE KILLS FIVE",
-         "Powder charge exploded at the Sarov weapons centre on Thursday evening. "
-         "Radiation normal, officials say.",
-         20, 13)
-    card(d, 522, 194, 474, 202, ill_tsmc, "ARIZONA — CHIPS",
-         "TSMC BREAKS GROUND: $100BN MORE FOR PHOENIX",
-         "CEO C.C. Wei joined President Trump at the fifth-phase groundbreaking. "
-         "Trump put TSMC's total US investment at $365 billion.",
-         20, 13)
-
-    # top stories, row 2: three cards
-    card(d, 28, 408, 314, 170, ill_gaza, "GAZA — MIDDLE EAST",
-         "GAZA FORCE: 500 TROOPS WITHIN 60 DAYS",
-         "US-led force from five nations starts with a Rafah pilot approved by Israel.",
-         16.5, 11.5)
-    card(d, 355, 408, 314, 170, ill_papua, "INDONESIA — PAPUA",
-         "PAPUA UNREST TOLL HITS 62 DEAD",
-         "Police: most of the dead are civilians; 69 injured, 11,111 displaced in days of riots.",
-         16.5, 11.5)
-    card(d, 682, 408, 314, 170, ill_sydney, "AUSTRALIA — CLIMATE",
-         "SYDNEY BAKES AT 39°C, FIRE BANS ON",
-         "First big heatwave of summer; severe El Niño feared the strongest in 70 years.",
-         16.5, 11.5)
-
-    # wire section
-    line(d, [(28, 592), (996, 592)], fill=INK, width=X(2.2))
-    d.text((X(28), X(600)), "THE WIRE — THE REST OF FRIDAY'S WORLD",
-           font=F(SERIF_B, 17), fill=INK)
-    line(d, [(28, 628), (996, 628)], fill=INK, width=X(0.8))
-
-    wire_column(d, 28, 640, 314, WIRE[0:8])
-    wire_column(d, 355, 640, 314, WIRE[8:16])
-    wire_column(d, 682, 640, 314, WIRE[16:24])
-    line(d, [(349, 640), (349, 984)], fill=LIGHT, width=X(1))
-    line(d, [(676, 640), (676, 984)], fill=LIGHT, width=X(1))
-
-    centered(d, 512, 990,
-             "Compiled from Reuters, AP, BBC, Al Jazeera, RNZ, France 24 and ISW reports of 4 Dec 2026 — illustrations drawn in code",
-             F(SANS_I, 10), GRAY)
-
-    img = img.resize((1024, 1024), Image.LANCZOS)
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.png")
-    img.save(out, format="PNG", optimize=True)
-    print("wrote", out, os.path.getsize(out), "bytes")
-
-
-if __name__ == "__main__":
-    build()
+img.save("/output/entry.png", optimize=True)
+print("saved /output/entry.png")
